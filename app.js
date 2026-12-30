@@ -1,5 +1,5 @@
 // App version — shown in the header. Bump alongside the service worker cache.
-const APP_VERSION = "v1.27";
+const APP_VERSION = "v1.28";
 
 const routeTree = {
   0: "Step-forward screen",
@@ -141,6 +141,7 @@ const conceptLibrary = {
 const modeDescriptions = {
   compose: "Compose routes, runs, fakes, and options on the field.",
   playbooks: "Save the current call or pull a playbook into the field board.",
+  callsheet: "Build a game-day call sheet — your best plays for each situation.",
   roster: "Keep your player roster and split it into two lines.",
   simulation: "Review leverage and coverage fit against your selected defense.",
 };
@@ -370,6 +371,13 @@ const rosterLines = document.querySelector("#roster-lines");
 const rosterNameInput = document.querySelector("#roster-name-input");
 const rosterAddLine1 = document.querySelector("#roster-add-line1");
 const rosterAddLine2 = document.querySelector("#roster-add-line2");
+const callSheetGroupsEl = document.querySelector("#callsheet-groups");
+const callSheetPaletteList = document.querySelector("#callsheet-palette-list");
+const callSheetGroupInput = document.querySelector("#callsheet-group-input");
+const callSheetAddGroupButton = document.querySelector("#callsheet-add-group");
+const callSheetExportButton = document.querySelector("#callsheet-export");
+const callSheetResetButton = document.querySelector("#callsheet-reset");
+const callSheetSearchInput = document.querySelector("#callsheet-search");
 const exportDataButton = document.querySelector("#export-data-button");
 const importDataInput = document.querySelector("#import-data-input");
 const syncStatus = document.querySelector("#sync-status");
@@ -419,6 +427,18 @@ const playOverridesKey = "flag-football-play-overrides";
 const deletedBaseKey = "flag-football-deleted-base";
 const rosterKey = "flag-football-roster";
 const offensivePositions = ["QB", "C", "X", "Y", "Z"];
+const callSheetKey = "flag-football-callsheet";
+const defaultCallSheetGroups = [
+  "1st Down",
+  "Short Yardage",
+  "No-Run Zone (5v5)",
+  "vs. Man-to-Man",
+  "vs. Zone",
+  "vs. Blitz / Rusher",
+  "For a Big Gain",
+  "Red Zone and Tries",
+  "Trick Plays",
+];
 const svgMime = "image/svg+xml";
 const pptxMime = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
@@ -430,6 +450,9 @@ let nameOverrides = loadNameOverrides();
 let playOverrides = loadPlayOverrides();
 let deletedBaseIds = loadDeletedBaseIds();
 let roster = loadRoster();
+let callSheetGroups = loadCallSheet();
+let callSheetSearch = "";
+let callSheetDrag = null;
 let playbookSubview = "plays";
 let openPickerBookId = null;
 let openBookId = null;
@@ -839,6 +862,8 @@ function renderActiveMode() {
     activeView = "playbooks";
   } else if (activeMode === "roster") {
     activeView = "roster";
+  } else if (activeMode === "callsheet") {
+    activeView = "callsheet";
   }
   modeViews.forEach((view) => {
     view.classList.toggle("is-hidden", view.dataset.modeView !== activeView);
@@ -846,6 +871,9 @@ function renderActiveMode() {
 
   if (activeMode === "roster") {
     renderRoster();
+  }
+  if (activeMode === "callsheet") {
+    renderCallSheet();
   }
 
   stageSubtitle.textContent = modeDescriptions[activeMode];
@@ -1524,7 +1552,296 @@ function renderRoster() {
   });
 }
 
-// Every play the app knows about: the built-in install (with any edits applied in place)
+// ---- Call sheet: situation groups you drag plays into -------------------
+function loadCallSheet() {
+  try {
+    const raw = window.localStorage.getItem(callSheetKey);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed)) {
+      const groups = parsed
+        .filter((group) => group && typeof group.name === "string")
+        .map((group) => ({
+          id: group.id || createId("csg"),
+          name: group.name,
+          playIds: Array.isArray(group.playIds) ? group.playIds.filter((id) => typeof id === "string") : [],
+        }));
+      if (groups.length) {
+        return groups;
+      }
+    }
+  } catch {
+    // fall through to defaults
+  }
+  return defaultCallSheetGroups.map((name) => ({ id: createId("csg"), name, playIds: [] }));
+}
+
+function persistCallSheet() {
+  window.localStorage.setItem(callSheetKey, JSON.stringify(callSheetGroups));
+}
+
+function addCallSheetGroup(name) {
+  const clean = sanitizeName(name);
+  if (!clean) {
+    return;
+  }
+  callSheetGroups.push({ id: createId("csg"), name: clean, playIds: [] });
+  persistCallSheet();
+  renderCallSheet();
+}
+
+function renameCallSheetGroup(groupId, name) {
+  const group = callSheetGroups.find((entry) => entry.id === groupId);
+  if (!group) {
+    return;
+  }
+  const clean = sanitizeName(name);
+  if (clean && clean !== group.name) {
+    group.name = clean;
+    persistCallSheet();
+  }
+  renderCallSheet();
+}
+
+function removeCallSheetGroup(groupId) {
+  callSheetGroups = callSheetGroups.filter((entry) => entry.id !== groupId);
+  persistCallSheet();
+  renderCallSheet();
+}
+
+function resetCallSheetGroups() {
+  callSheetGroups = defaultCallSheetGroups.map((name) => ({ id: createId("csg"), name, playIds: [] }));
+  persistCallSheet();
+  renderCallSheet();
+}
+
+function addPlayToCallSheetGroup(groupId, playId) {
+  const group = callSheetGroups.find((entry) => entry.id === groupId);
+  if (!group || group.playIds.includes(playId)) {
+    return;
+  }
+  group.playIds.push(playId);
+  persistCallSheet();
+  renderCallSheet();
+}
+
+function removePlayFromCallSheetGroup(groupId, playId) {
+  const group = callSheetGroups.find((entry) => entry.id === groupId);
+  if (!group) {
+    return;
+  }
+  group.playIds = group.playIds.filter((id) => id !== playId);
+  persistCallSheet();
+  renderCallSheet();
+}
+
+// Pointer-based drag so it works on the iPad (iOS Safari has no HTML5 drag).
+function startCallSheetDrag(event, playId, label) {
+  if (callSheetDrag) {
+    return;
+  }
+  event.preventDefault();
+  const ghost = document.createElement("div");
+  ghost.className = "cs-drag-ghost";
+  ghost.textContent = label;
+  document.body.appendChild(ghost);
+  callSheetDrag = { playId, ghost, targetGroup: null };
+  moveCallSheetGhost(event.clientX, event.clientY);
+  window.addEventListener("pointermove", onCallSheetDragMove);
+  window.addEventListener("pointerup", onCallSheetDragEnd);
+  window.addEventListener("pointercancel", onCallSheetDragEnd);
+}
+
+function moveCallSheetGhost(x, y) {
+  if (!callSheetDrag) {
+    return;
+  }
+  callSheetDrag.ghost.style.left = `${x}px`;
+  callSheetDrag.ghost.style.top = `${y}px`;
+}
+
+function onCallSheetDragMove(event) {
+  if (!callSheetDrag) {
+    return;
+  }
+  event.preventDefault();
+  moveCallSheetGhost(event.clientX, event.clientY);
+  callSheetDrag.ghost.style.visibility = "hidden";
+  const under = document.elementFromPoint(event.clientX, event.clientY);
+  callSheetDrag.ghost.style.visibility = "visible";
+  const group = under && under.closest ? under.closest("[data-cs-group]") : null;
+  if (callSheetDrag.targetGroup && callSheetDrag.targetGroup !== group) {
+    callSheetDrag.targetGroup.classList.remove("is-drop");
+  }
+  callSheetDrag.targetGroup = group;
+  if (group) {
+    group.classList.add("is-drop");
+  }
+}
+
+function onCallSheetDragEnd() {
+  if (!callSheetDrag) {
+    return;
+  }
+  const { ghost, targetGroup, playId } = callSheetDrag;
+  window.removeEventListener("pointermove", onCallSheetDragMove);
+  window.removeEventListener("pointerup", onCallSheetDragEnd);
+  window.removeEventListener("pointercancel", onCallSheetDragEnd);
+  ghost.remove();
+  callSheetDrag = null;
+  if (targetGroup) {
+    targetGroup.classList.remove("is-drop");
+    addPlayToCallSheetGroup(targetGroup.dataset.csGroup, playId);
+  }
+}
+
+function renderCallSheet() {
+  renderCallSheetGroups();
+  renderCallSheetPalette();
+}
+
+function renderCallSheetGroups() {
+  if (!callSheetGroupsEl) {
+    return;
+  }
+  if (callSheetGroups.length === 0) {
+    callSheetGroupsEl.innerHTML = '<p class="field-help">No situations yet — add one above, or Reset Groups to restore the defaults.</p>';
+    return;
+  }
+
+  callSheetGroupsEl.innerHTML = callSheetGroups
+    .map((group) => {
+      const plays = group.playIds.map(findAnyPlay).filter(Boolean);
+      const rows = plays.length === 0
+        ? '<li class="cs-slot cs-slot-empty">Drag plays here</li>'
+        : plays
+            .map(
+              (play) => `
+                <li class="cs-slot">
+                  <span class="cs-slot-code">${escapeHtml(normalizeSnapshot(play).code)}</span>
+                  <span class="cs-slot-name">${escapeHtml(displayName(play))}</span>
+                  <button class="cs-slot-remove" type="button" data-cs-remove="${escapeHtml(group.id)}:${escapeHtml(play.id)}" aria-label="Remove ${escapeHtml(displayName(play))}">✕</button>
+                </li>`,
+            )
+            .join("");
+      return `
+        <section class="cs-group" data-cs-group="${escapeHtml(group.id)}">
+          <div class="cs-group-head">
+            <input class="cs-group-name" type="text" value="${escapeHtml(group.name)}" maxlength="40" data-cs-rename="${escapeHtml(group.id)}" aria-label="Situation name">
+            <button class="cs-group-remove" type="button" data-cs-remove-group="${escapeHtml(group.id)}" aria-label="Remove ${escapeHtml(group.name)}">✕</button>
+          </div>
+          <ul class="cs-group-list">${rows}</ul>
+        </section>`;
+    })
+    .join("");
+
+  callSheetGroupsEl.querySelectorAll("[data-cs-rename]").forEach((input) => {
+    input.addEventListener("change", () => renameCallSheetGroup(input.dataset.csRename, input.value));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        input.blur();
+      }
+    });
+  });
+  callSheetGroupsEl.querySelectorAll("[data-cs-remove-group]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const group = callSheetGroups.find((entry) => entry.id === button.dataset.csRemoveGroup);
+      if (group && window.confirm(`Remove the “${group.name}” situation?`)) {
+        removeCallSheetGroup(group.id);
+      }
+    });
+  });
+  callSheetGroupsEl.querySelectorAll("[data-cs-remove]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const [groupId, playId] = button.dataset.csRemove.split(":");
+      removePlayFromCallSheetGroup(groupId, playId);
+    });
+  });
+}
+
+function renderCallSheetPalette() {
+  if (!callSheetPaletteList) {
+    return;
+  }
+  const term = callSheetSearch.trim().toLowerCase();
+  const plays = allPlays()
+    .map((play) => ({ play, name: displayName(play), code: normalizeSnapshot(play).code }))
+    .filter((entry) => !term || entry.name.toLowerCase().includes(term) || entry.code.toLowerCase().includes(term))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  callSheetPaletteList.innerHTML = plays.length === 0
+    ? '<p class="field-help">No plays match.</p>'
+    : plays
+        .map(
+          (entry) => `
+            <div class="cs-play" data-cs-play="${escapeHtml(entry.play.id)}" title="Drag into a situation">
+              <span class="cs-play-code">${escapeHtml(entry.code)}</span>
+              <span class="cs-play-name">${escapeHtml(entry.name)}</span>
+            </div>`,
+        )
+        .join("");
+
+  callSheetPaletteList.querySelectorAll("[data-cs-play]").forEach((item) => {
+    item.addEventListener("pointerdown", (event) => {
+      const play = findAnyPlay(item.dataset.csPlay);
+      startCallSheetDrag(event, item.dataset.csPlay, play ? displayName(play) : "Play");
+    });
+  });
+}
+
+function exportCallSheet() {
+  const sections = callSheetGroups
+    .map((group) => {
+      const plays = group.playIds.map(findAnyPlay).filter(Boolean);
+      const items = plays.length
+        ? plays
+            .map((play) => `<li><span class="code">${escapeHtml(normalizeSnapshot(play).code)}</span> ${escapeHtml(displayName(play))}</li>`)
+            .join("")
+        : '<li class="blank">&nbsp;</li><li class="blank">&nbsp;</li><li class="blank">&nbsp;</li>';
+      return `<section class="cs-card"><h3>${escapeHtml(group.name)}</h3><ul>${items}</ul></section>`;
+    })
+    .join("");
+
+  const css = `
+    @page { size: letter portrait; margin: 0.4in; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body { font-family: "Avenir Next", "Trebuchet MS", Arial, sans-serif; color: #15241b; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .band { background: #1f3d2b; color: #fff; border-radius: 10px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 5px solid #b4322b; }
+    .band h1 { font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif; margin: 0; font-size: 30px; letter-spacing: 0.02em; }
+    .band p { margin: 4px 0 0; font-size: 11px; color: #cfe3d6; }
+    .badge { border: 2px solid #f2c14e; border-radius: 50%; width: 58px; height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; color: #f2c14e; }
+    .badge b { font-size: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    .cs-card { border: 1px solid #c3cfc7; border-radius: 8px; padding: 8px 10px; break-inside: avoid; }
+    .cs-card h3 { font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif; margin: 0 0 6px; font-size: 14px; color: #1f3d2b; letter-spacing: 0.02em; }
+    .cs-card ul { list-style: none; margin: 0; padding: 0; }
+    .cs-card li { font-size: 11px; padding: 3px 0; border-bottom: 1px solid #e3e9e5; }
+    .cs-card li .code { font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif; color: #b4322b; margin-right: 4px; }
+    .cs-card li.blank { height: 16px; border-bottom: 1px solid #b9c4bc; }
+  `;
+  const docHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Call Sheet</title><style>${css}</style></head><body><div class="band"><div><h1>YOUR CALL SHEET</h1><p>Your 2–3 best plays per situation</p></div><div class="badge"><b>5V5</b><span>7V7</span><span>FLAG</span></div></div><div class="grid">${sections}</div></body></html>`;
+  const win = window.open("", "_blank");
+  if (!win) {
+    setSimulationStatus("Allow pop-ups to export the call sheet to PDF.");
+    return;
+  }
+  win.document.open();
+  win.document.write(docHtml);
+  win.document.close();
+  let printed = false;
+  const triggerPrint = () => {
+    if (printed) {
+      return;
+    }
+    printed = true;
+    win.focus();
+    win.print();
+  };
+  win.addEventListener("load", triggerPrint);
+  setTimeout(triggerPrint, 500);
+}
+
 // plus the user's saved plays.
 function allPlays() {
   const hidden = new Set(deletedBaseIds);
@@ -3637,6 +3954,39 @@ function bindEvents() {
     });
   }
 
+  const addCallSheetFromInput = () => {
+    addCallSheetGroup(callSheetGroupInput.value);
+    callSheetGroupInput.value = "";
+    callSheetGroupInput.focus();
+  };
+  if (callSheetAddGroupButton) {
+    callSheetAddGroupButton.addEventListener("click", addCallSheetFromInput);
+  }
+  if (callSheetGroupInput) {
+    callSheetGroupInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addCallSheetFromInput();
+      }
+    });
+  }
+  if (callSheetExportButton) {
+    callSheetExportButton.addEventListener("click", exportCallSheet);
+  }
+  if (callSheetResetButton) {
+    callSheetResetButton.addEventListener("click", () => {
+      if (window.confirm("Reset the call sheet to the default situations? Plays you added will be cleared.")) {
+        resetCallSheetGroups();
+      }
+    });
+  }
+  if (callSheetSearchInput) {
+    callSheetSearchInput.addEventListener("input", () => {
+      callSheetSearch = callSheetSearchInput.value;
+      renderCallSheetPalette();
+    });
+  }
+
   playbookBrowseButtons.forEach((button) => {
     button.addEventListener("click", () => {
       playbookBrowseMode = button.dataset.browse === "type" ? "type" : "formation";
@@ -4593,6 +4943,7 @@ renderPlaybookLibrary();
 renderPlaybooks();
 renderPlaybookSubview();
 renderRoster();
+renderCallSheet();
 const appVersionEl = document.querySelector("#app-version");
 if (appVersionEl) {
   appVersionEl.textContent = APP_VERSION;

@@ -1116,6 +1116,255 @@ body.is-fullscreen-open {
   border-radius: 10px;
 }
 
+/* ---- Call sheet ---- */
+.callsheet-band {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: #1f3d2b;
+  color: #fff;
+  border-radius: 18px;
+  padding: 18px 22px;
+  border-bottom: 5px solid #b4322b;
+}
+
+.callsheet-title {
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
+  letter-spacing: 0.03em;
+  font-size: 2rem;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.callsheet-sub {
+  margin: 6px 0 0;
+  color: #cfe3d6;
+  font-size: 0.9rem;
+}
+
+.callsheet-badge {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border: 2px solid #f2c14e;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #f2c14e;
+  font-weight: 800;
+  font-size: 0.6rem;
+  line-height: 1.25;
+}
+
+.callsheet-badge span:first-child {
+  font-size: 0.85rem;
+}
+
+.callsheet-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0;
+}
+
+.callsheet-controls input {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.callsheet-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.cs-group {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(19, 42, 30, 0.12);
+  border-radius: 14px;
+  padding: 10px 12px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.cs-group.is-drop {
+  border-color: #1f3d2b;
+  background: rgba(154, 216, 124, 0.3);
+}
+
+.cs-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.cs-group-name {
+  flex: 1;
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
+  letter-spacing: 0.02em;
+  font-size: 1rem;
+  color: #1f3d2b;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 2px 6px;
+  text-transform: uppercase;
+}
+
+.cs-group-name:hover {
+  border-color: rgba(19, 42, 30, 0.18);
+}
+
+.cs-group-name:focus {
+  outline: none;
+  background: var(--surface-soft);
+  border-color: var(--accent-strong);
+}
+
+.cs-group-remove {
+  padding: 2px 8px;
+  background: rgba(19, 42, 30, 0.12);
+  color: var(--text);
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.cs-group-remove:hover {
+  background: var(--accent);
+  color: #fff7eb;
+}
+
+.cs-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+  min-height: 54px;
+}
+
+.cs-slot {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  font-size: 0.9rem;
+}
+
+.cs-slot-empty {
+  display: block;
+  text-align: center;
+  color: var(--muted);
+  font-style: italic;
+  border: 1px dashed rgba(19, 42, 30, 0.25);
+  background: transparent;
+}
+
+.cs-slot-code {
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
+  letter-spacing: 0.05em;
+  color: #b4322b;
+}
+
+.cs-slot-name {
+  font-weight: 700;
+}
+
+.cs-slot-remove {
+  padding: 2px 7px;
+  background: rgba(19, 42, 30, 0.12);
+  color: var(--text);
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.cs-slot-remove:hover {
+  background: var(--accent);
+  color: #fff7eb;
+}
+
+.callsheet-palette {
+  margin-top: 16px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(19, 42, 30, 0.12);
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+
+.callsheet-palette-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.callsheet-palette-head input {
+  flex: 1 1 180px;
+  max-width: 280px;
+}
+
+.callsheet-palette-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.cs-play {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid rgba(19, 42, 30, 0.08);
+  cursor: grab;
+  touch-action: none;
+}
+
+.cs-play:active {
+  cursor: grabbing;
+}
+
+.cs-play-code {
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
+  letter-spacing: 0.05em;
+  color: var(--accent-strong);
+}
+
+.cs-play-name {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cs-drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  transform: translate(-50%, -140%);
+  pointer-events: none;
+  background: #1f3d2b;
+  color: #fff7eb;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 6px 12px;
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+}
+
 .folder-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

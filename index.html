@@ -31,6 +31,7 @@
         <nav class="mode-switch" aria-label="App sections">
           <button class="mode-button is-active" type="button" data-mode="compose">Compose Plays</button>
           <button class="mode-button" type="button" data-mode="playbooks">Playbooks</button>
+          <button class="mode-button" type="button" data-mode="callsheet">Call Sheet</button>
           <button class="mode-button" type="button" data-mode="roster">Roster</button>
           <button class="mode-button" type="button" data-mode="simulation">Simulation</button>
         </nav>
@@ -327,6 +328,30 @@
           </div>
         </div>
         <div id="roster-lines" class="roster-lines"></div>
+      </section>
+
+      <section class="callsheet-view is-hidden" data-mode-view="callsheet">
+        <div class="callsheet-band">
+          <div class="callsheet-band-copy">
+            <h2 class="callsheet-title">Your Call Sheet</h2>
+            <p class="callsheet-sub">Your 2–3 best plays per situation before each game. Drag plays in from the palette below.</p>
+          </div>
+          <div class="callsheet-badge"><span>5V5</span><span>7V7</span><span>FLAG</span></div>
+        </div>
+        <div class="callsheet-controls">
+          <input id="callsheet-group-input" type="text" maxlength="40" placeholder="New situation (e.g. 3rd &amp; Long)">
+          <button id="callsheet-add-group" type="button">Add Group</button>
+          <button id="callsheet-export" class="secondary-button" type="button">Export PDF</button>
+          <button id="callsheet-reset" class="secondary-button" type="button">Reset Groups</button>
+        </div>
+        <div id="callsheet-groups" class="callsheet-groups"></div>
+        <div class="callsheet-palette">
+          <div class="callsheet-palette-head">
+            <strong>Plays — drag into a situation</strong>
+            <input id="callsheet-search" type="search" placeholder="Search plays…" aria-label="Search plays">
+          </div>
+          <div id="callsheet-palette-list" class="callsheet-palette-list"></div>
+        </div>
       </section>
     </main>
   </div>
